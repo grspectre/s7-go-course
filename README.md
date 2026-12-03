@@ -11,6 +11,8 @@
 - [`hw04-ledger`](./hw04-ledger) — Домашнее задание 4: ООП, интерфейс `Validatable` и полиморфная валидация транзакций и бюджетов.
 - [`hw05-ledger`](./hw05-ledger) — Домашнее задание 5: бизнес-логика в виде переиспользуемого пакета `ledger` (добавлены `ListBudgets`, потокобезопасность).
 - [`hw05-gateway`](./hw05-gateway) — Домашнее задание 5: HTTP-шлюз на стандартной библиотеке `net/http` с REST-эндпоинтами `/api/transactions` и `/api/budgets`.
+- [`hw06-ledger`](./hw06-ledger) — Домашнее задание 6: пакет `ledger` с `Reset()` и расширенным набором unit-тестов (`t.Run`, `t.Parallel`, table-driven).
+- [`hw06-gateway`](./hw06-gateway) — Домашнее задание 6: HTTP-шлюз с интеграционными тестами (`httptest`) всех эндпоинтов.
 
 ## Запуск сервисов ДЗ 2
 
@@ -47,16 +49,42 @@ curl -i -X POST http://localhost:8080/api/transactions -H "Content-Type: applica
 curl -i http://localhost:8080/api/transactions
 ```
 
+## Запуск сервисов ДЗ 6
+
+```bash
+# Из корня репозитория:
+go run ./hw06-gateway/cmd/gateway   # HTTP-шлюз на http://localhost:8080
+go run ./hw06-ledger/cmd/ledger     # демонстрация бизнес-логики пакета ledger
+```
+
+Эндпоинты и примеры запросов совпадают с ДЗ 5 (см. [`hw06-gateway/README.md`](./hw06-gateway/README.md)).
+
 ## Тестирование
 
 Запуск всех тестов:
 ```bash
-go test ./hw02-gateway/... ./hw02-ledger/... ./hw05-ledger/... ./hw05-gateway/...
+go test ./hw02-gateway/... ./hw02-ledger/... ./hw03-ledger/... ./hw04-ledger/... ./hw05-ledger/... ./hw05-gateway/... ./hw06-ledger/... ./hw06-gateway/...
 ```
 
 Сборка, анализ и тесты по модулям (в режиме workspace команды выполняются из директории модуля):
 ```bash
 cd hw05-ledger   && go build ./... && go vet ./... && go test ./...
 cd ../hw05-gateway && go build ./... && go vet ./... && go test ./...
+cd ../hw06-ledger  && go build ./... && go vet ./... && go test -v -race ./...
+cd ../hw06-gateway && go build ./... && go vet ./... && go test -v -race ./...
 ```
 
+### Покрытие тестами (ДЗ 6)
+
+```bash
+cd hw06-ledger && go test ./... -cover -coverprofile=cover.out && go tool cover -html=cover.out -o cover.html
+cd ../hw06-gateway && go test ./... -cover -coverprofile=cover.out && go tool cover -html=cover.out -o cover.html
+```
+
+| Модуль | Покрытие |
+|--------|----------|
+| `hw06-ledger` | **93.8%** |
+| `hw06-gateway` (`internal/api`) | **92.0%** |
+
+> `cover.out` и `cover.html` — артефакты генерации и не коммитятся (см. `.gitignore`).
+> Флаг `-race` требует cgo и установленный C-компилятор (в среде без него используйте `go test ./...`).
