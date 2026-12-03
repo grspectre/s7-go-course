@@ -28,6 +28,8 @@ cd hw06-ledger && go build ./... && go vet ./... && go test ./...
 - `hw05-gateway`: entrypoint `cmd/gateway/main.go`; HTTP layer in `internal/api` (`api.go` handlers, `dto.go` mappings, `middleware.go` `Chain`/`ContentTypeJSON`/`Logging`).
 - `hw06-ledger`: copy of `hw05-ledger` for HW6, adds exported `Reset()`/`(*Ledger).Reset()` for test isolation.
 - `hw06-gateway`: copy of `hw05-gateway` for HW6 (imports `hw06-ledger`); integration tests in `internal/api/handlers_test.go`; `dto.go` accepts both RFC3339 and `YYYY-MM-DD` dates.
+- `hw07-ledger`: copy of `hw06-ledger` for HW7, PostgreSQL-backed storage (pgx via `database/sql`), `internal/db` (pool), `internal/cache` (Redis), Goose migrations in `migrations/`, `docker-compose.yml`. Keeps in-memory fallback when `*sql.DB` is nil (unit tests need no Docker). Read APIs return `([]T, error)`; `Reset()` returns `error`. Adds `GetReportSummary` with Redis caching.
+- `hw07-gateway`: copy of `hw06-gateway` for HW7 (imports `hw07-ledger`); adds `GET /api/reports/summary`; `main` calls `ledger.New(ctx)` to open PostgreSQL (required) + Redis (optional) and `defer store.Close()`.
 - Tests live beside code (`*_test.go`); HTTP tests use `httptest` with no external services.
 
 ## Runtime

@@ -13,6 +13,8 @@
 - [`hw05-gateway`](./hw05-gateway) — Домашнее задание 5: HTTP-шлюз на стандартной библиотеке `net/http` с REST-эндпоинтами `/api/transactions` и `/api/budgets`.
 - [`hw06-ledger`](./hw06-ledger) — Домашнее задание 6: пакет `ledger` с `Reset()` и расширенным набором unit-тестов (`t.Run`, `t.Parallel`, table-driven).
 - [`hw06-gateway`](./hw06-gateway) — Домашнее задание 6: HTTP-шлюз с интеграционными тестами (`httptest`) всех эндпоинтов.
+- [`hw07-ledger`](./hw07-ledger) — Домашнее задание 7: пакет `ledger` поверх PostgreSQL (pgx, пул соединений), миграции Goose, Redis-кэш отчётов.
+- [`hw07-gateway`](./hw07-gateway) — Домашнее задание 7: HTTP-шлюз с эндпоинтом `GET /api/reports/summary`, данные в PostgreSQL, кэш в Redis.
 
 ## Запуск сервисов ДЗ 2
 
@@ -59,11 +61,59 @@ go run ./hw06-ledger/cmd/ledger     # демонстрация бизнес-ло
 
 Эндпоинты и примеры запросов совпадают с ДЗ 5 (см. [`hw06-gateway/README.md`](./hw06-gateway/README.md)).
 
+## Запуск сервисов ДЗ 7 (PostgreSQL + Redis)
+
+ДЗ 7 переводит хранилище с памяти на **PostgreSQL** и добавляет **Redis-кэш** отчётов.
+
+```bash
+# 1. Поднять PostgreSQL 16 и Redis 7 (healthcheck включён):
+docker compose -f hw07-ledger/docker-compose.yml up -d
+
+# 2. Установить goose и применить миграции:
+go install github.com/pressly/goose/v3/cmd/goose@latest
+export DATABASE_URL="postgres://postgres:postgres@localhost:5432/cashcraft?sslmode=disable"
+goose -dir ./hw07-ledger/migrations postgres "$DATABASE_URL" up
+
+#    Откат: goose -dir ./hw07-ledger/migrations postgres "$DATABASE_URL" down
+
+# 3. Запустить шлюз (по умолчанию :8080, БД cashcraft, Redis localhost:6379):
+go run ./hw07-gateway/cmd/gateway
+
+#    Демонстрация библиотеки ledger:
+go run ./hw07-ledger/cmd/ledger
+```
+
+Переменные окружения: `DATABASE_URL` (приоритетный DSN) либо `DB_HOST`/`DB_PORT`/`DB_USER`/
+`DB_PASS`/`DB_NAME`/`DB_SSLMODE`; Redis — `REDIS_ADDR` (default `localhost:6379`), `REDIS_DB`
+(default `0`), `REDIS_PASSWORD` (default пусто). Подробности — в
+[`hw07-ledger/README.md`](./hw07-ledger/README.md) и [`hw07-gateway/README.md`](./hw07-gateway/README.md).
+
+Быстрая проверка:
+
+```bash
+curl -i -X POST http://localhost:8080/api/budgets -H "Content-Type: application/json" -d '{"category":"еда","limit":5000}'
+curl -i -X POST http://localhost:8080/api/transactions -H "Content-Type: application/json" -d '{"amount":1500.5,"category":"еда","description":"Супермаркет","date":"2026-05-01"}'
+curl -i -X POST http://localhost:8080/api/transactions -H "Content-Type: application/json" -d '{"amount":4000,"category":"еда","description":"Банкет","date":"2026-05-02"}'   # 409
+curl -i "http://localhost:8080/api/reports/summary?from=2026-05-01&to=2026-05-31"   # первый — cache miss
+curl -i "http://localhost:8080/api/reports/summary?from=2026-05-01&to=2026-05-31"   # второй — cache hit
+```
+
+Архитектура хранения: **PostgreSQL** (`database/sql` + `pgx`) с пулом соединений
+(10 открытых / 5 idle / 30 мин lifetime) и миграциями Goose; **Redis** (`go-redis/v9`)
+кэширует список бюджетов (`budgets:all`, TTL 20 c) и сводные отчёты
+(`report:summary:<from>:<to>`, TTL 30 c). Без Redis сервис продолжает работать без кэша.
+
 ## Тестирование
 
-Запуск всех тестов:
+Запуск всех тестов (без Docker; тесты ДЗ 7 используют in-memory fallback):
 ```bash
-go test ./hw02-gateway/... ./hw02-ledger/... ./hw03-ledger/... ./hw04-ledger/... ./hw05-ledger/... ./hw05-gateway/... ./hw06-ledger/... ./hw06-gateway/...
+go test ./hw02-gateway/... ./hw02-ledger/... ./hw03-ledger/... ./hw04-ledger/... ./hw05-ledger/... ./hw05-gateway/... ./hw06-ledger/... ./hw06-gateway/... ./hw07-ledger/... ./hw07-gateway/...
+```
+
+Интеграционный тест PostgreSQL в `hw07-ledger` включается при заданном `DATABASE_URL`:
+```bash
+export DATABASE_URL="postgres://postgres:postgres@localhost:5432/cashcraft?sslmode=disable"
+cd hw07-ledger && go test -run TestPostgresLedger -v ./...
 ```
 
 Сборка, анализ и тесты по модулям (в режиме workspace команды выполняются из директории модуля):
@@ -72,6 +122,8 @@ cd hw05-ledger   && go build ./... && go vet ./... && go test ./...
 cd ../hw05-gateway && go build ./... && go vet ./... && go test ./...
 cd ../hw06-ledger  && go build ./... && go vet ./... && go test -v -race ./...
 cd ../hw06-gateway && go build ./... && go vet ./... && go test -v -race ./...
+cd ../hw07-ledger  && go build ./... && go vet ./... && go test -v ./...
+cd ../hw07-gateway && go build ./... && go vet ./... && go test -v ./...
 ```
 
 ### Покрытие тестами (ДЗ 6)
